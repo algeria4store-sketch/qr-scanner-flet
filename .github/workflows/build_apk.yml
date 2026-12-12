@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK (arm64-v8a)
 
 on:
   workflow_dispatch:
@@ -23,12 +23,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build APK
-        run: flet build apk --permissions camera
+      - name: Build APK for arm64-v8a
+        env:
+          CI: "true"
+          FLET_CLI_NO_RICH_OUTPUT: "true"
+        run: |
+          yes | flet build apk --arch arm64-v8a --permissions camera
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qr-scanner-apk
+          name: qr-scanner-arm64-v8a
           path: build/apk/*.apk
           
