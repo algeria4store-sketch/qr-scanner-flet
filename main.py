@@ -1,5 +1,9 @@
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
+import socket
+import threading
 import webbrowser
 import flet as ft
 
@@ -9,11 +13,28 @@ def is_valid_url(text: str) -> bool:
     return bool(pattern.match(text.strip()))
 
 
-def get_local_scanner_uri() -> str:
-    scanner_path = Path(__file__).resolve().parent / "assets" / "scanner.html"
-    if scanner_path.exists():
-        return scanner_path.as_uri()
-    return "/scanner.html"
+def _find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+class _QuietAssetsHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+
+def start_assets_server() -> str:
+    assets_dir = Path(__file__).resolve().parent / "assets"
+    if not assets_dir.exists():
+        assets_dir.mkdir(parents=True, exist_ok=True)
+
+    port = _find_free_port()
+    handler = partial(_QuietAssetsHandler, directory=str(assets_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return f"http://127.0.0.1:{port}/scanner.html"
 
 
 def main(page: ft.Page):
@@ -23,6 +44,7 @@ def main(page: ft.Page):
     page.bgcolor = "#F1F5F9"
     page.padding = 20
 
+    scanner_url = start_assets_server()
     current_link = ""
 
     status_text = ft.Text(
@@ -67,19 +89,29 @@ def main(page: ft.Page):
         page.update()
 
     async def _open_url_async(target: str):
+        opened = False
         try:
             if hasattr(page, "launch_url"):
                 res = page.launch_url(target)
                 if hasattr(res, "__await__"):
                     await res
-                return
+                opened = True
         except Exception:
-            pass
+            opened = False
 
-        try:
-            webbrowser.open(target)
-        except Exception as exc:
-            status_text.value = f"الحالة: تعذر الفتح ({exc})"
+        if not opened:
+            try:
+                webbrowser.open(target)
+                opened = True
+            except Exception as exc:
+                status_text.value = f"الحالة: تعذر الفتح ({exc})"
+                page.update()
+                return
+
+        if target == scanner_url:
+            status_text.value = (
+                "الحالة: تم فتح شاشة الكاميرا — وافق على إذن الكاميرا ثم وجّهها نحو الرمز"
+            )
             page.update()
 
     async def _copy_async(value: str):
@@ -114,10 +146,9 @@ def main(page: ft.Page):
         page.run_task(_open_url_async, current_link)
 
     def on_scan_click(e):
-        scanner_target = get_local_scanner_uri()
-        status_text.value = "الحالة: تم الضغط على زر المسح — جاري فتح الكاميرا..."
+        status_text.value = "الحالة: جاري تشغيل خدمة الكاميرا..."
         page.update()
-        page.run_task(_open_url_async, scanner_target)
+        page.run_task(_open_url_async, scanner_url)
 
     scan_button = ft.Button(
         content=ft.Row(
@@ -176,10 +207,11 @@ def main(page: ft.Page):
     test_input = ft.TextField(
         label="اختبار رابط سريع (اختياري)",
         hint_text="https://example.com",
-        border_color="#64748B",
-        focused_border_color="#0F4C81",
+        border=ft.InputBorder.OUTLINE,
         text_size=14,
-        on_change=lambda e: set_scanned_link(e.control.value) if (e.control.value or "").strip() else None,
+        on_change=lambda e: set_scanned_link(e.control.value)
+        if (e.control.value or "").strip()
+        else None,
     )
 
     result_card = ft.Container(
@@ -230,3 +262,4 @@ def main(page: ft.Page):
 
 if __name__ == "__main__":
     ft.run(main, assets_dir="assets")
+    
