@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>كاميرا مسح QR</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body {
+      font-family: Tahoma, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 16px;
+      text-align: center;
+    }
+    #reader {
+      width: 100%;
+      max-width: 360px;
+      margin: 12px auto;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    #output-box {
+      margin-top: 14px;
+      padding: 14px;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      word-break: break-all;
+      display: none;
+    }
+    #open-link {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 16px;
+      background: #0f4c81;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h3>وجّه الكاميرا نحو كود QR</h3>
+  <div id="reader"></div>
+
+  <div id="output-box">
+    <div><strong>الرابط الممسوح:</strong></div>
+    <p id="qr-result"></p>
+    <a id="open-link" href="#" target="_blank">فتح الرابط</a>
+  </div>
+
+  <script>
+    const scanner = new Html5Qrcode("reader");
+    const outputBox = document.getElementById("output-box");
+    const qrResult = document.getElementById("qr-result");
+    const openLink = document.getElementById("open-link");
+
+    scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      async (decodedText) => {
+        qrResult.textContent = decodedText;
+        outputBox.style.display = "block";
+
+        try {
+          const url = new URL(decodedText);
+          if (url.protocol === "http:" || url.protocol === "https:") {
+            openLink.href = url.href;
+            openLink.style.display = "inline-block";
+          }
+        } catch (_) {}
+
+        await scanner.stop();
+      },
+      () => {}
+    ).catch(() => {
+      outputBox.style.display = "block";
+      qrResult.textContent = "تعذر تشغيل الكاميرا. تحقق من إذن الكاميرا في إعدادات الهاتف.";
+    });
+  </script>
+</body>
+</html>
