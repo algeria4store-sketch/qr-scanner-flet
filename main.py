@@ -1,40 +1,14 @@
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 import re
-import socket
-import threading
 import webbrowser
 import flet as ft
+
+
+SCANNER_URL = "https://algeria4store-sketch.github.io/qr-scanner-page/scanner.html"
 
 
 def is_valid_url(text: str) -> bool:
     pattern = re.compile(r"^https?://[^\s/$.?#].[^\s]*$", re.IGNORECASE)
     return bool(pattern.match(text.strip()))
-
-
-def _find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-class _QuietAssetsHandler(SimpleHTTPRequestHandler):
-    def log_message(self, format, *args):
-        return
-
-
-def start_assets_server() -> str:
-    assets_dir = Path(__file__).resolve().parent / "assets"
-    if not assets_dir.exists():
-        assets_dir.mkdir(parents=True, exist_ok=True)
-
-    port = _find_free_port()
-    handler = partial(_QuietAssetsHandler, directory=str(assets_dir))
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return f"http://127.0.0.1:{port}/scanner.html"
 
 
 def main(page: ft.Page):
@@ -44,7 +18,7 @@ def main(page: ft.Page):
     page.bgcolor = "#F1F5F9"
     page.padding = 20
 
-    scanner_url = start_assets_server()
+    scanner_url = SCANNER_URL
     current_link = ""
 
     status_text = ft.Text(
@@ -261,5 +235,4 @@ def main(page: ft.Page):
 
 
 if __name__ == "__main__":
-    ft.run(main, assets_dir="assets")
-    
+    ft.run(main)
