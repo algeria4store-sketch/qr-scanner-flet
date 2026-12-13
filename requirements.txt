@@ -1,1 +1,3 @@
 flet
+flet-webview-all
+flet-permission-handler 

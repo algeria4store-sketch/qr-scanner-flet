@@ -1,6 +1,15 @@
 import re
-import webbrowser
 import flet as ft
+
+try:
+    from flet_webview_all import FletWebviewAll
+except Exception:
+    FletWebviewAll = None
+
+try:
+    import flet_permission_handler as fph
+except Exception:
+    fph = None
 
 
 SCANNER_URL = "https://algeria4store-sketch.github.io/qr-scanner-page/scanner.html"
@@ -20,6 +29,20 @@ def main(page: ft.Page):
 
     scanner_url = SCANNER_URL
     current_link = ""
+
+    platform_name = str(getattr(page.platform, "value", page.platform)).lower()
+    is_mobile = "android" in platform_name or "ios" in platform_name
+    use_inapp = is_mobile and FletWebviewAll is not None and fph is not None
+
+    url_launcher = ft.UrlLauncher()
+    permission_handler = fph.PermissionHandler() if fph is not None else None
+    for service in (url_launcher, permission_handler):
+        if service is None:
+            continue
+        try:
+            page.services.append(service)
+        except Exception:
+            pass
 
     status_text = ft.Text(
         value="الحالة: جاهز للمسح",
@@ -63,30 +86,73 @@ def main(page: ft.Page):
         page.update()
 
     async def _open_url_async(target: str):
-        opened = False
+        """فتح رابط في متصفح الهاتف (الخارجي)."""
         try:
-            if hasattr(page, "launch_url"):
-                res = page.launch_url(target)
-                if hasattr(res, "__await__"):
-                    await res
-                opened = True
-        except Exception:
-            opened = False
+            ok = await url_launcher.launch_url(
+                target, mode=ft.LaunchMode.EXTERNAL_APPLICATION
+            )
+        except Exception as exc:
+            status_text.value = f"الحالة: تعذر الفتح ({exc})"
+            page.update()
+            return
 
-        if not opened:
-            try:
-                webbrowser.open(target)
-                opened = True
-            except Exception as exc:
-                status_text.value = f"الحالة: تعذر الفتح ({exc})"
-                page.update()
-                return
+        if ok is False:
+            status_text.value = "الحالة: رفض النظام فتح الرابط"
+            page.update()
+            return
 
         if target == scanner_url:
             status_text.value = (
                 "الحالة: تم فتح شاشة الكاميرا — وافق على إذن الكاميرا ثم وجّهها نحو الرمز"
             )
             page.update()
+
+    # ---------- الماسح داخل التطبيق (بدون متصفح) ----------
+    def close_scanner(e=None):
+        scanner_holder.controls = []
+        scanner_holder.visible = False
+        main_view.visible = True
+        page.update()
+
+    def on_js_message(e):
+        # تصل هنا النتيجة المرسلة من صفحة المسح عبر FletBridge
+        set_scanned_link(getattr(e, "message_body", ""))
+        close_scanner()
+
+    async def _open_scanner_inapp():
+        try:
+            status = await permission_handler.request(fph.Permission.CAMERA)
+        except Exception as exc:
+            status_text.value = f"الحالة: تعذر طلب إذن الكاميرا ({exc})"
+            page.update()
+            return
+
+        granted = bool(status) and status.name.lower() == "granted"
+        if not granted:
+            status_text.value = (
+                "الحالة: لم يُمنح إذن الكاميرا — فعّله من إعدادات التطبيق ثم أعد المحاولة"
+            )
+            page.update()
+            return
+
+        webview = FletWebviewAll(
+            url=scanner_url,
+            expand=True,
+            allow_webview_permissions=True,
+            javascript_channels=["FletBridge"],
+            on_javascript_message=on_js_message,
+            ad_block_enabled=False,
+        )
+        close_button = ft.TextButton(
+            "إغلاق الكاميرا",
+            icon=ft.Icons.CLOSE,
+            on_click=close_scanner,
+        )
+        scanner_holder.controls = [close_button, webview]
+        scanner_holder.visible = True
+        main_view.visible = False
+        status_text.value = "الحالة: وجّه الكاميرا نحو الرمز"
+        page.update()
 
     async def _copy_async(value: str):
         try:
@@ -120,9 +186,12 @@ def main(page: ft.Page):
         page.run_task(_open_url_async, current_link)
 
     def on_scan_click(e):
-        status_text.value = "الحالة: جاري تشغيل خدمة الكاميرا..."
+        status_text.value = "الحالة: جاري تشغيل الكاميرا..."
         page.update()
-        page.run_task(_open_url_async, scanner_url)
+        if use_inapp:
+            page.run_task(_open_scanner_inapp)
+        else:
+            page.run_task(_open_url_async, scanner_url)
 
     scan_button = ft.Button(
         content=ft.Row(
@@ -220,17 +289,26 @@ def main(page: ft.Page):
         ),
     )
 
+    main_view = ft.Column(
+        spacing=16,
+        expand=True,
+        controls=[scan_button, result_card],
+    )
+
+    scanner_holder = ft.Column(
+        spacing=8,
+        expand=True,
+        visible=False,
+    )
+
     page.add(
         ft.AppBar(
             title=ft.Text("ماسح كود QR", color="#FFFFFF", weight=ft.FontWeight.BOLD),
             bgcolor="#0F4C81",
             center_title=True,
         ),
-        ft.Column(
-            spacing=16,
-            expand=True,
-            controls=[scan_button, result_card],
-        ),
+        main_view,
+        scanner_holder,
     )
 
 
