@@ -1,3 +1,4 @@
 flet
 flet-webview-all
-flet-permission-handler 
+flet-permission-handler
+pypdf
