@@ -49,6 +49,23 @@ def is_valid_url(text: str) -> bool:
 # ---------------------------------------------------------------------------
 # بناء واجهة الشرح المبسّط (دوال مستقلة عن الصفحة لتسهيل الاختبار)
 # ---------------------------------------------------------------------------
+LRI, PDI = "\u2066", "\u2069"  # عزل الأرقام والوحدات حتى لا تنقلب علامات مثل < و ( في النص العربي
+
+# (لون الخلفية، لون النص، الأيقونة)
+LEVEL_STYLE = {
+    "calm": ("#DCFCE7", "#166534", ft.Icons.CHECK_CIRCLE),
+    "info": ("#F1F5F9", "#334155", ft.Icons.INFO),
+    "mild": ("#E0F2FE", "#075985", ft.Icons.INFO),
+    "follow": ("#FEF3C7", "#92400E", ft.Icons.WARNING_AMBER),
+    "soon": ("#FEE2E2", "#991B1B", ft.Icons.ERROR_OUTLINE),
+}
+ZONE_LOW, ZONE_NORMAL, ZONE_HIGH = "#FED7AA", "#BBF7D0", "#FECACA"
+
+
+def _ltr(text) -> str:
+    return f"{LRI}{text}{PDI}"
+
+
 def _chip(text: str, kind: str) -> ft.Control:
     return ft.Container(
         content=ft.Text(
@@ -67,40 +84,172 @@ def _heading(text: str) -> ft.Control:
     return ft.Text(text, size=17, weight=ft.FontWeight.BOLD, color="#0F172A")
 
 
-def _card(controls: list) -> ft.Control:
+def _card(controls: list, bgcolor: str = "#FFFFFF", border: str = "#E2E8F0") -> ft.Control:
     return ft.Container(
-        bgcolor="#FFFFFF",
+        bgcolor=bgcolor,
         border_radius=12,
         padding=16,
-        border=ft.Border.all(1.5, "#E2E8F0"),
-        content=ft.Column(spacing=8, controls=controls),
+        border=ft.Border.all(1.5, border),
+        content=ft.Column(spacing=10, controls=controls),
     )
 
 
-def _bar_row(bar: dict) -> ft.Control:
-    fill = max(1, min(int(round(bar.get("bar_pct") or 0)), 200))
-    rest = max(1, 200 - fill)
-    color = KIND_COLORS.get(bar.get("kind"), "#475569")
-    track = ft.Container(
-        height=10,
-        border_radius=5,
-        bgcolor="#E2E8F0",
-        content=ft.Row(
-            spacing=0,
+def _labeled(title: str, text: str, color: str = "#0F172A") -> ft.Control:
+    return ft.Column(
+        spacing=2,
+        controls=[
+            ft.Text(title, size=12, weight=ft.FontWeight.BOLD, color="#64748B"),
+            ft.Text(text, size=14, color=color),
+        ],
+    )
+
+
+def _intro_card(intro: dict) -> ft.Control:
+    controls = [_labeled("ما هو هذا التحليل؟", intro.get("what_is", ""))]
+    if intro.get("why_done"):
+        controls.append(_labeled("لماذا يطلبه الطبيب؟", intro["why_done"]))
+    if intro.get("prep"):
+        controls.append(_labeled("قبل التحليل", intro["prep"]))
+    how = intro.get("how_to_read") or []
+    if how:
+        controls.append(
+            ft.Column(
+                spacing=4,
+                controls=[ft.Text("كيف أقرأ النتيجة؟", size=12, weight=ft.FontWeight.BOLD, color="#64748B")]
+                + [ft.Text("• " + h, size=14, color="#0F172A") for h in how],
+            )
+        )
+    tests = intro.get("tests") or []
+    if tests:
+        rows = [ft.Text("ما الذي يقيسه تقريرك؟", size=12, weight=ft.FontWeight.BOLD, color="#64748B")]
+        for t in tests:
+            rows.append(ft.Text(t.get("name", ""), size=14, weight=ft.FontWeight.BOLD, color="#0F4C81"))
+            rows.append(ft.Text(t.get("role", ""), size=13, color="#475569"))
+        controls.append(ft.Column(spacing=3, controls=rows))
+    return _card(controls)
+
+
+def _summary_card(explanation: dict) -> ft.Control:
+    rea = explanation.get("reassurance") or {}
+    bg, fg, icon = LEVEL_STYLE.get(rea.get("level"), LEVEL_STYLE["info"])
+    box = ft.Container(
+        bgcolor=bg,
+        border_radius=10,
+        padding=14,
+        content=ft.Column(
+            spacing=6,
             controls=[
-                ft.Container(expand=fill, bgcolor=color, border_radius=5),
-                ft.Container(expand=rest),
+                ft.Row(
+                    spacing=8,
+                    controls=[
+                        ft.Icon(icon, color=fg, size=22),
+                        ft.Text(rea.get("title", ""), size=15, weight=ft.FontWeight.BOLD, color=fg, expand=True),
+                    ],
+                ),
+                ft.Text(rea.get("text", ""), size=14, color=fg),
             ],
         ),
     )
-    side = "من الحد الأدنى" if bar.get("ref_side") == "lower" else "من الحد الأعلى"
+
+    summary = explanation.get("summary") or {}
+    controls: list = [box]
+    normal = summary.get("normal_names") or []
+    if normal:
+        total = summary.get("total", len(normal))
+        head = (
+            f"كل الفحوص ({total}) ضمن المعتاد" if len(normal) == total else f"{len(normal)} من أصل {total} ضمن المعتاد"
+        )
+        controls.append(
+            ft.Row(
+                spacing=8,
+                controls=[
+                    ft.Icon(ft.Icons.CHECK_CIRCLE, color=KIND_COLORS["normal"], size=18),
+                    ft.Text(f"{head}: " + "، ".join(_ltr(n) if n.isascii() else n for n in normal),
+                            size=14, color="#0F172A", expand=True),
+                ],
+            )
+        )
+    for a in summary.get("abnormal") or []:
+        controls.append(
+            ft.Column(
+                spacing=4,
+                controls=[
+                    ft.Row(
+                        wrap=True,
+                        spacing=8,
+                        controls=[
+                            ft.Text(_ltr(a["name"]) if a["name"].isascii() else a["name"],
+                                    size=14, weight=ft.FontWeight.BOLD, color="#0F172A"),
+                            _chip(a["label"], a["kind"]),
+                        ],
+                    ),
+                    ft.Text(f"قراءتك {_ltr(a['reading'])} — المعتاد {_ltr(a['norm'])}", size=12, color="#475569"),
+                ],
+            )
+        )
+    if summary.get("neutral_names"):
+        controls.append(
+            ft.Text("تحتاج تفسير الطبيب: " + "، ".join(summary["neutral_names"]), size=14, color="#334155")
+        )
+    return _card(controls)
+
+
+def _zone_bar(bar: dict, rtl: bool) -> ft.Control:
+    """شريط بثلاث مناطق (منخفض / معتاد / مرتفع) مع علامة سوداء تبيّن أين تقع قراءتك."""
+    sc = bar["scale"]
+    low_p, high_p, val_p = sc["low_pct"], sc["high_pct"], sc["value_pct"]
+
+    zones = []
+    start = 0.0
+    if low_p > 0:
+        zones.append((0.0, low_p, ZONE_LOW))
+        start = low_p
+    zones.append((start, max(high_p, start), ZONE_NORMAL))
+    if high_p < 100:
+        zones.append((high_p, 100.0, ZONE_HIGH))
+
+    parts: list = []
+    placed = False
+
+    def piece(a: float, b: float, color: str):
+        return ft.Container(expand=max(1, int(round((b - a) * 10))), height=14, bgcolor=color)
+
+    for a, b, color in zones:
+        if not placed and a <= val_p <= b:
+            if val_p > a:
+                parts.append(piece(a, val_p, color))
+            parts.append(ft.Container(width=4, height=28, bgcolor="#0F172A", border_radius=2))
+            if b > val_p:
+                parts.append(piece(val_p, b, color))
+            placed = True
+        else:
+            parts.append(piece(a, b, color))
+    if rtl:
+        parts.reverse()
+
+    labels = ["منخفض", "المعتاد", "مرتفع"]
+    if rtl:
+        labels.reverse()
+    label_row = ft.Row(
+        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        controls=[ft.Text(t, size=11, color="#64748B") for t in labels],
+    )
+    kind = bar.get("kind", "neutral")
     return ft.Column(
-        spacing=4,
+        spacing=6,
         controls=[
-            ft.Text(bar.get("label", ""), size=13, weight=ft.FontWeight.BOLD, color="#0F172A"),
-            track,
+            ft.Row(
+                wrap=True,
+                spacing=8,
+                controls=[
+                    ft.Text(bar.get("label", ""), size=14, weight=ft.FontWeight.BOLD, color="#0F172A"),
+                    _chip(bar.get("status_label", ""), kind),
+                ],
+            ),
+            ft.Row(spacing=0, controls=parts),
+            label_row,
             ft.Text(
-                f"{bar.get('pct')}% {side} — {bar.get('norm_info', '')}",
+                f"قراءتك {_ltr(bar.get('reading', ''))}   |   المعتاد {_ltr(bar.get('norm', ''))}",
                 size=12,
                 color="#475569",
             ),
@@ -110,23 +259,64 @@ def _bar_row(bar: dict) -> ft.Control:
 
 def _element_card(c: dict) -> ft.Control:
     kind = c.get("status_kind", "neutral")
+    reading_box = ft.Container(
+        bgcolor="#F8FAFC",
+        border_radius=8,
+        padding=10,
+        content=ft.Row(
+            alignment=ft.MainAxisAlignment.SPACE_AROUND,
+            controls=[
+                ft.Column(
+                    spacing=2,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Text("قراءتك", size=11, color="#64748B"),
+                        ft.Text(_ltr(c.get("reading", "")), size=15, weight=ft.FontWeight.BOLD,
+                                color=KIND_COLORS.get(kind, "#0F172A")),
+                    ],
+                ),
+                ft.Column(
+                    spacing=2,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[
+                        ft.Text("المعتاد", size=11, color="#64748B"),
+                        ft.Text(_ltr(c.get("norm", "")), size=15, weight=ft.FontWeight.BOLD, color="#0F172A"),
+                    ],
+                ),
+            ],
+        ),
+    )
     controls = [
         ft.Text(c.get("display_name", ""), size=15, weight=ft.FontWeight.BOLD, color="#0F172A"),
         ft.Row(controls=[_chip(c.get("status_label", ""), kind)], wrap=True),
-        ft.Text(
-            f"القراءة: {c.get('reading', '')}   |   المرجع: {c.get('norm', '')}",
-            size=13,
-            color="#334155",
-            selectable=True,
-        ),
-        ft.Text(c.get("role", ""), size=13, color="#64748B"),
-        ft.Text(c.get("note", ""), size=13, color="#0F172A"),
+        reading_box,
     ]
+    for alt in c.get("alternates") or []:
+        controls.append(ft.Text(f"القراءة نفسها بوحدة أخرى: {_ltr(alt)}", size=12, color="#64748B"))
+    controls.append(_labeled("ما هذا الفحص؟", c.get("role", ""), "#334155"))
+    if c.get("analogy"):
+        controls.append(_labeled("تشبيه يقرّب الفكرة", c["analogy"], "#0F4C81"))
+    controls.append(_labeled("ماذا تعني نتيجتك؟", c.get("meaning") or c.get("note", "")))
+    if c.get("next_step"):
+        controls.append(
+            ft.Container(
+                bgcolor=KIND_BG.get(kind, "#F1F5F9"),
+                border_radius=8,
+                padding=10,
+                content=ft.Text(
+                    "الخطوة المقترحة: " + c["next_step"],
+                    size=13,
+                    weight=ft.FontWeight.BOLD,
+                    color=KIND_COLORS.get(kind, "#475569"),
+                ),
+            )
+        )
     return _card(controls)
 
 
-def build_explanation_controls(explanation: dict, on_back) -> list:
+def build_explanation_controls(explanation: dict, on_back, rtl: bool = True) -> list:
     """يحوّل ناتج build_lab_explanation إلى عناصر واجهة."""
+    subtitle_bits = [b for b in (_ltr(explanation.get("title", "")), explanation.get("date", "")) if b]
     controls: list = [
         ft.Row(
             controls=[
@@ -134,35 +324,46 @@ def build_explanation_controls(explanation: dict, on_back) -> list:
                 ft.OutlinedButton("رجوع", icon=ft.Icons.ARROW_BACK, on_click=on_back),
             ],
         ),
-        ft.Text(explanation.get("title", ""), size=16, weight=ft.FontWeight.BOLD, color="#0F4C81"),
-        _card([ft.Text(explanation.get("overview", ""), size=14, color="#0F172A")]),
+        ft.Text(explanation.get("title_ar", ""), size=20, weight=ft.FontWeight.BOLD, color="#0F4C81"),
+        ft.Text("  •  ".join(subtitle_bits), size=12, color="#64748B"),
     ]
+
+    intro = explanation.get("intro")
+    if intro and not explanation.get("needs_fetch"):
+        controls.append(_heading("أولاً: ما هو هذا التحليل؟"))
+        controls.append(_intro_card(intro))
+
+    if explanation.get("needs_fetch"):
+        controls.append(_card([ft.Text(explanation.get("overview", ""), size=14, color="#0F172A")]))
+    else:
+        controls.append(_heading("ثانياً: ملخص نتيجتك"))
+        controls.append(_summary_card(explanation))
 
     bars = explanation.get("chart_bars") or []
     if bars:
-        controls.append(_heading("مقارنة بالحد المرجعي"))
+        controls.append(_heading("أين تقع قراءتك؟"))
         controls.append(
             _card(
-                [ft.Text("100% = الحد الأعلى المرجعي. كلما اقترب الشريط من نهاية المقياس فالقيمة أبعد عن المعتاد.",
+                [ft.Text("العلامة السوداء هي قراءتك. الأخضر هو المجال المعتاد، والبرتقالي والأحمر خارجه.",
                          size=12, color="#64748B")]
-                + [_bar_row(b) for b in bars]
+                + [_zone_bar(b, rtl) for b in bars]
             )
         )
 
     cards = explanation.get("element_cards") or []
     if cards:
-        controls.append(_heading("تفاصيل العناصر بلغة بسيطة"))
+        controls.append(_heading("ثالثاً: تفاصيل كل فحص"))
         controls.extend(_element_card(c) for c in cards)
 
     patterns = explanation.get("patterns") or []
     if patterns:
-        controls.append(_heading("ملاحظات تجمع أكثر من عنصر"))
-        controls.append(_card([ft.Text("• " + p, size=13, color="#0F172A") for p in patterns]))
+        controls.append(_heading("ماذا تعني النتائج معاً؟"))
+        controls.append(_card([ft.Text("• " + p, size=14, color="#0F172A") for p in patterns]))
 
     questions = explanation.get("questions") or []
     if questions:
         controls.append(_heading("أسئلة مقترحة للطبيب"))
-        controls.append(_card([ft.Text("• " + q, size=13, color="#0F172A") for q in questions]))
+        controls.append(_card([ft.Text("• " + q, size=14, color="#0F172A") for q in questions]))
 
     controls.append(
         ft.Container(
@@ -332,7 +533,7 @@ def main(page: ft.Page):
             # عملية شبكة: تُنفَّذ في خيط خلفي حتى لا تتجمد الواجهة
             out = await asyncio.to_thread(explain_result, item)
             explanation = out["explanation"]
-            analysis_holder.controls = build_explanation_controls(explanation, close_analysis)
+            analysis_holder.controls = build_explanation_controls(explanation, close_analysis, bool(page.rtl))
             analysis_holder.visible = True
             main_view.visible = False
             if explanation.get("needs_fetch"):

@@ -1514,8 +1514,339 @@ def _parse_elements_from_value(title: str, raw_val: str) -> list[dict]:
     return elements
 
 
+# ---------------------------------------------------------------------------
+# إثراء الشروح للقارئ غير المختص: تشبيهات، شرح «نوع التحليل»، تدرّج الانحراف
+# ---------------------------------------------------------------------------
+_OVERRIDES: dict[str, dict] = {
+    "tsh": {
+        "simple_role": "هرمون يصنعه الدماغ ليخبر الغدة الدرقية بمقدار ما عليها أن تنتجه من هرمونها.",
+        "high_hint": (
+            "ارتفاعه يعني غالباً أن الدماغ يرسل إشارة أقوى من المعتاد لأن الغدة الدرقية لا تنتج هرمونها "
+            "بالقدر المطلوب (قد تكون أبطأ من اللازم). والارتفاع البسيط قد يكون مؤقتاً، مثلاً بعد مرض "
+            "أو بسبب ظروف أخذ العينة."
+        ),
+        "low_hint": (
+            "انخفاضه يعني غالباً أن الدماغ يخفّض إشارته لأن الغدة تنتج هرموناً كثيراً (قد تكون أسرع من اللازم)، "
+            "وقد يحدث أيضاً بسبب بعض الأدوية أو الحمل."
+        ),
+    },
+    "t4": {
+        "simple_role": (
+            "الهرمون الذي تصنعه الغدة الدرقية فعلياً، وهو ما ينظّم طاقة الجسم ونموه. "
+            "كلمة «حر» (FREE) تعني الجزء المتاح للاستعمال مباشرة."
+        ),
+        "high_hint": (
+            "ارتفاعه قد يعني أن الغدة تنتج هرموناً أكثر من اللازم (نشاط زائد)، وقد يسبب خفقاناً وعصبية "
+            "ونقصاً في الوزن؛ ويقيّمه الطبيب مع TSH."
+        ),
+        "low_hint": (
+            "انخفاضه قد يعني أن الغدة تنتج هرموناً أقل من اللازم (نشاط بطيء)، وقد يسبب تعباً ونعاساً "
+            "وإمساكاً وإحساساً بالبرد؛ ويقيّمه الطبيب مع TSH."
+        ),
+    },
+    "t3": {
+        "simple_role": "الشكل الأنشط من هرمونات الغدة الدرقية، ويتكوّن غالباً من تحويل T4. يؤثر في الطاقة ونبض القلب.",
+    },
+    "tpo": {
+        "simple_role": (
+            "فحص مناعي: يكشف هل أنتج جهاز المناعة أجساماً مضادة تهاجم الغدة الدرقية (إنزيم TPO فيها). "
+            "وجودها بكثرة من علامات التهاب الغدة المناعي (مثل هاشيموتو)."
+        ),
+        "high_hint": (
+            "ارتفاعه يدل على أن المناعة تتفاعل مع الغدة، وقد يسبق أي خلل في الهرمونات بسنوات. "
+            "لا يعني بالضرورة مرضاً حالياً، لكنه يستدعي متابعة دورية عند الطبيب."
+        ),
+        "low_hint": "انخفاضه مطمئن: لا يوجد دليل على هجوم مناعي على الغدة.",
+    },
+}
+for _k, _v in _OVERRIDES.items():
+    ELEMENT_GUIDES[_k].update(_v)
+
+_ANALOGIES = {
+    "tsh": "مثل دواسة البنزين: كلما كانت الغدة أبطأ من اللازم ضغط الدماغ على الدواسة أكثر فيرتفع TSH، وإن كانت أسرع رفع قدمه فينخفض.",
+    "t4": "إن كان TSH هو الدواسة، فهرمون FT4 هو «سرعة السيارة» الفعلية.",
+    "t3": "مثل «الوقود المكرّر» الجاهز للاستعمال داخل الخلايا.",
+    "tpo": "مثل جهاز إنذار: قيمة منخفضة تعني أنه لا يرى أي هجوم على الغدة.",
+    "hemoglobine": "مثل سيارات النقل التي توصل الأكسجين إلى كل أعضاء الجسم؛ نقصها يعني أكسجيناً أقل فتشعر بالتعب.",
+    "plaquettes": "مثل فريق إسعاف صغير يسدّ الجرح ويوقف النزيف.",
+    "leucocytes": "مثل جيش الدفاع في جسمك؛ يزداد عدده عند وجود عدوى.",
+    "glycemie": "مثل وقود الجسم: كثرته أو قلته تؤثر في الطاقة.",
+    "hba1c": "مثل المعدّل الفصلي للسكر: يلخّص آخر ثلاثة أشهر بدل لحظة واحدة.",
+    "ldl": "مثل ترسّبات تتراكم داخل الأنابيب؛ كلما قلّت كان أفضل للشرايين.",
+    "hdl": "مثل شاحنة تنظيف تأخذ الدهون الزائدة بعيداً عن الشرايين.",
+    "creatinine": "مثل بقايا عمل العضلات تنقّيها الكلى؛ كلما بقيت أكثر في الدم كانت المصفاة أبطأ.",
+    "ferritine": "مثل مخزن الحديد في جسمك: إن فرغ المخزن تأثر إنتاج الدم.",
+    "vit_d": "مثل مفتاح يسمح للكالسيوم بدخول العظام.",
+    "crp": "مثل إنذار حريق يرتفع بسرعة عند الالتهاب، لكنه لا يقول أين الحريق.",
+}
+
+_NORMAL_HINTS = {
+    "tsh": "الهرمون الذي ينظّم الغدة في مستواه المعتاد، وهذا يعني أن الغدة غالباً تعمل بإيقاع مناسب.",
+    "t4": "مستوى هرمون الغدة الدرقية ضمن المعتاد، وهذا مطمئن.",
+    "tpo": "النتيجة سلبية: لا توجد أجسام مضادة للغدة بمستوى مهم، وهذا مطمئن.",
+    "hemoglobine": "مستوى الهيموغلوبين جيد، أي أن نقل الأكسجين في الدم على ما يرام.",
+}
+
+# أي ابتعاد في هذه العناصر يُنصح بعدم تأجيله
+_PROMPT_KEYS = {"troponine", "potassium", "sodium", "calcium", "inr", "d_dimeres", "bnp", "ck_mb"}
+
+_PANELS: dict[str, dict] = {}
+_PANEL_INDEX: list[tuple[int, str, re.Pattern]] = []
+_CATEGORY_TO_PANEL = {
+    THY: "thyroid", CBC: "cbc", LIPID: "lipids", KIDNEY: "kidney", LIVER: "liver", SUGAR: "glucose",
+    IRON: "iron", VIT: "vitamins", MINERAL: "electrolytes", INFL: "inflammation", COAG: "coagulation",
+    HORM: "hormones", SERO: "serology", URINE: "urine", TUMOR: "tumor", HEART: "heart", PANC: "pancreas",
+}
+
+
+def _panel(key, ar_name, aliases, what_is, why_done, prep, how_to_read):
+    _PANELS[key] = {
+        "ar_name": ar_name, "what_is": what_is, "why_done": why_done, "prep": prep, "how_to_read": how_to_read,
+    }
+    for a in aliases:
+        n = _norm_name(a)
+        if n:
+            _PANEL_INDEX.append((len(n), key, _alias_regex(n)))
+
+
+_panel(
+    "thyroid", "فحص الغدة الدرقية",
+    ["bilan thyroidien", "bilan thyroide", "thyroide", "thyroidien", "thyroid panel", "thyroid function",
+     "وظائف الغدة الدرقية", "الغدة الدرقية"],
+    "الغدة الدرقية غدة صغيرة على شكل فراشة في مقدمة العنق. تعمل مثل «منظّم السرعة» في جسمك: تتحكم في الطاقة "
+    "وسرعة نبض القلب وحرارة الجسم، وعند الأطفال في النمو والتركيز الدراسي. هذا الفحص يقيس الإشارة التي "
+    "يرسلها الدماغ للغدة وهرمونات الغدة نفسها، ليتأكد الطبيب أنها تعمل بالسرعة المناسبة.",
+    "يطلبه الطبيب عند التعب أو النعاس الدائم، أو تغيّر الوزن، أو خفقان القلب، أو الإمساك أو الإسهال، أو "
+    "تضخم العنق، أو بطء النمو لدى الطفل، أو لمتابعة مشكلة معروفة في الغدة.",
+    "لا يلزم الصيام عادةً. أخبر الطبيب إن كنت تتناول أدوية أو مكملات (مثل البيوتين) لأنها قد تغيّر النتائج.",
+    ["الدماغ يرسل هرمون TSH إلى الغدة كأنه يقول لها «اعملي أكثر» أو «اعملي أقل».",
+     "الغدة تردّ بإنتاج هرمونَي T4 وT3.",
+     "الطبيب ينظر إلى الثلاثة معاً؛ فقراءة واحدة لا تكفي للحكم."],
+)
+_panel(
+    "cbc", "تعداد الدم الكامل (صورة الدم)",
+    ["nfs", "fns", "hemogramme", "numeration formule sanguine", "numeration formule", "blood count", "cbc",
+     "تعداد الدم", "صورة الدم"],
+    "الدم يحمل أنواعاً من الخلايا: الكريات الحمراء (تنقل الأكسجين)، والكريات البيضاء (جيش الدفاع ضد الجراثيم)، "
+    "والصفائح (تسدّ الجروح وتوقف النزيف). هذا الفحص يعدّ هذه الخلايا ويقيس حجمها، فهو أشبه بفحص عام لصحة الدم.",
+    "يُطلب في الفحص الدوري، وعند التعب أو الشحوب أو الدوخة، أو العدوى المتكررة، أو الكدمات والنزيف السهل.",
+    "لا يلزم الصيام عادةً.",
+    ["الهيموغلوبين والكريات الحمراء تخبرنا عن فقر الدم (الأنيميا).",
+     "الكريات البيضاء ترتفع غالباً مع العدوى والالتهاب.",
+     "الصفائح تخبرنا عن قدرة الدم على التخثر."],
+)
+_panel(
+    "lipids", "الدهون في الدم (الكوليسترول)",
+    ["bilan lipidique", "lipidique", "profil lipidique", "lipid panel", "الدهون"],
+    "الدهون ضرورية للجسم، لكن زيادة بعض أنواعها (خصوصاً الكوليسترول الضار) تتراكم مع السنين على جدران الشرايين "
+    "وترفع خطر أمراض القلب والجلطات. هذا الفحص يقيس الكوليسترول بأنواعه والدهون الثلاثية.",
+    "فحص وقائي دوري، ولمن لديهم سكري أو ضغط أو سمنة أو تاريخ عائلي لأمراض القلب، ولمتابعة علاج الدهون.",
+    "يُفضَّل الصيام من 8 إلى 12 ساعة قبل التحليل (اسأل مخبرك)، خصوصاً للدهون الثلاثية.",
+    ["الكوليسترول الضار (LDL) تريده منخفضاً.", "الكوليسترول النافع (HDL) تريده مرتفعاً.",
+     "الدهون الثلاثية تتأثر كثيراً بالسكريات والوجبة الأخيرة."],
+)
+_panel(
+    "kidney", "وظائف الكلى",
+    ["bilan renal", "fonction renale", "renal", "kidney", "وظائف الكلى"],
+    "الكليتان مصفاة الجسم: تنقّيان الدم من الفضلات وتخرجانها مع البول، وتنظّمان الماء والأملاح. هذا الفحص يقيس "
+    "فضلات (مثل اليوريا والكرياتينين) لمعرفة كفاءة هذه المصفاة.",
+    "عند ارتفاع الضغط أو السكري، أو الأدوية المؤثرة على الكلى، أو تورّم الجسم، أو تغيّر كمية البول، وللفحص الدوري.",
+    "اشرب الماء بشكل معتاد، وتجنّب المجهود العنيف والإكثار من اللحوم قبل الفحص.",
+    ["ارتفاع الكرياتينين أو اليوريا قد يعني أن المصفاة أبطأ، أو مجرد جفاف.",
+     "يقدّر الطبيب كفاءة الكلى (DFG) من الكرياتينين مع العمر والجنس."],
+)
+_panel(
+    "liver", "وظائف الكبد",
+    ["bilan hepatique", "hepatique", "liver", "fonction hepatique", "transaminases", "وظائف الكبد"],
+    "الكبد مصنع الجسم: يصنع البروتينات، ويعالج الأدوية والسموم، ويفرز الصفراء للهضم. هذا الفحص يقيس إنزيمات تتسرّب "
+    "إلى الدم عند إجهاد الكبد، وصبغة الصفراء، وبروتينات يصنعها الكبد.",
+    "عند اصفرار العينين أو الجلد، أو ألم أعلى البطن، أو التعب غير المبرر، أو تناول أدوية تؤثر على الكبد، أو للفحص الدوري.",
+    "قد يُطلب الصيام؛ وتجنّب الكحول والمجهود العنيف قبل الفحص.",
+    ["ارتفاع الإنزيمات (ALT/AST) يعني أن خلايا الكبد مجهدة، وليس بالضرورة مرضاً دائماً.",
+     "الصفراء (البيليروبين) ترتفع عند أمراض الكبد أو القنوات الصفراوية أو تكسّر الدم."],
+)
+_panel(
+    "glucose", "السكر في الدم",
+    ["glycemie", "diabete", "bilan glycemique", "السكر"],
+    "الجلوكوز (سكر الدم) هو وقود الجسم، وينظّمه هرمون الأنسولين. هذه الفحوص تُظهر هل مستوى السكر لديك ضمن المعتاد، "
+    "ومتوسطه خلال الأشهر الماضية (HbA1c).",
+    "للكشف المبكر عن السكري أو ما قبل السكري، ولمتابعة المرضى، أو عند العطش الشديد وكثرة التبول والتعب.",
+    "السكر الصائم يتطلب صياماً 8 ساعات على الأقل (يُسمح بالماء فقط).",
+    ["السكر الصائم يعطي صورة للحظة واحدة، بينما HbA1c يلخّص آخر 3 أشهر تقريباً."],
+)
+_panel(
+    "iron", "الحديد ومخزونه",
+    ["bilan martial", "martial", "iron studies", "الحديد"],
+    "الحديد معدن أساسي لصنع الهيموغلوبين الذي ينقل الأكسجين. يفحص الأطباء الحديد ومخزونه (الفيريتين) وبروتين نقله "
+    "لمعرفة هل هناك نقص قبل أن يتحول إلى فقر دم.",
+    "عند التعب والشحوب وتساقط الشعر وضيق النفس، أو الحمل والنزف الشهري الغزير، أو لمتابعة علاج الحديد.",
+    "يُفضَّل الصيام صباحاً وعدم تناول مكملات الحديد قبل الفحص بـ 24 ساعة.",
+    ["الفيريتين أهم مؤشر على المخزون: انخفاضه يعني نقص مخزون الحديد.",
+     "الحديد في المصل يتغير خلال اليوم فلا يُفسَّر وحده."],
+)
+_panel(
+    "vitamins", "الفيتامينات",
+    ["vitamine", "vitamines", "bilan vitaminique", "الفيتامينات"],
+    "الفيتامينات مواد يحتاجها الجسم بكميات صغيرة لعمل العظام والدم والأعصاب والمناعة. يقيس هذا الفحص مستواها في الدم "
+    "لمعرفة إن كان هناك نقص يحتاج تعويضاً.",
+    "عند التعب، وآلام العظام والعضلات، أو قلة التعرض للشمس، أو نظام غذائي محدود، أو أمراض الامتصاص.",
+    "لا يلزم الصيام عادةً.",
+    ["النقص أكثر شيوعاً من الزيادة، والزيادة غالباً من المكملات.", "التعويض يكون بجرعات يحددها الطبيب."],
+)
+_panel(
+    "electrolytes", "الأملاح والمعادن في الدم",
+    ["ionogramme", "ionogramme sanguin", "electrolytes", "iono", "bilan phosphocalcique", "phosphocalcique",
+     "الاملاح"],
+    "الصوديوم والبوتاسيوم والكالسيوم والمغنيسيوم وغيرها أملاح تنظّم سوائل الجسم وعمل القلب والعضلات والأعصاب. "
+    "يقيس هذا الفحص مستواها للتأكد أنها متوازنة.",
+    "عند القيء أو الإسهال، أو استعمال مدرّات البول، أو أمراض الكلى والقلب، أو التشنجات والضعف العضلي.",
+    "لا يلزم الصيام عادةً.",
+    ["بعض الأملاح (كالبوتاسيوم) يؤثر اختلالها في القلب، لذلك لا يُؤجَّل عرض النتيجة على الطبيب إن خرجت عن المعتاد."],
+)
+_panel(
+    "inflammation", "مؤشرات الالتهاب",
+    ["bilan inflammatoire", "inflammatoire", "الالتهاب"],
+    "مؤشرات مثل CRP وVS ترتفع عندما يستجيب الجسم لعدوى أو التهاب أو إصابة. لا تحدد السبب، لكنها تدل على وجود «نشاط التهابي».",
+    "عند الحمى أو آلام المفاصل أو الاشتباه بعدوى، ولمتابعة أمراض الالتهاب المزمنة.",
+    "لا يلزم الصيام عادةً.",
+    ["الارتفاع لا يحدد المرض، بل يدل أن هناك ما يستدعي البحث عنه."],
+)
+_panel(
+    "coagulation", "تخثر الدم",
+    ["hemostase", "bilan d hemostase", "bilan de coagulation", "coagulation", "التخثر"],
+    "يقيس هذا الفحص سرعة تخثّر الدم (تكوّن الجلطة التي توقف النزيف). مهم جداً قبل العمليات ولمن يتناول مميّعات الدم.",
+    "قبل العمليات، ولمتابعة مميّعات الدم، وعند النزيف السهل أو الاشتباه بالجلطات.",
+    "اتبع تعليمات المخبر، ولا توقف أي دواء إلا بأمر الطبيب.",
+    ["بطء التخثر يزيد خطر النزيف، وسرعته الزائدة تزيد خطر الجلطات."],
+)
+_panel(
+    "hormones", "الهرمونات",
+    ["bilan hormonal", "hormonal", "hormones", "الهرمونات"],
+    "الهرمونات رسائل كيميائية تنظّم عمل الجسم والدورة والخصوبة والنمو. تقيس هذه الفحوص هرمونات محددة حسب ما طلبه الطبيب.",
+    "عند اضطراب الدورة، أو مشاكل الخصوبة، أو تغيّرات النمو والوزن، أو أعراض يشتبه أنها هرمونية.",
+    "بعض الهرمونات تُؤخذ في يوم محدد من الدورة أو صباحاً؛ اتبع تعليمات المخبر.",
+    ["قيمة الهرمون تتغير مع العمر والجنس ويوم الدورة والوقت من اليوم."],
+)
+_panel(
+    "serology", "الأمصال والعدوى",
+    ["serologie", "serologies", "hepatite", "bilan infectieux", "التحاليل المصلية"],
+    "تبحث هذه الفحوص عن آثار عدوى بفيروس أو جرثومة، أو أجسام مضادة تدل على مناعة سابقة (بعد عدوى أو تطعيم).",
+    "قبل الزواج أو الحمل، أو بعد تعرّض محتمل لعدوى، أو لمعرفة المناعة بعد التطعيم، أو عند أعراض مشتبهة.",
+    "لا يلزم الصيام عادةً.",
+    ["نتيجة «إيجابية» لا تعني دائماً مرضاً حالياً؛ قد تدل على مناعة أو عدوى قديمة.",
+     "التفسير يحتاج غالباً فحصاً تأكيدياً يحدده الطبيب."],
+)
+_panel(
+    "urine", "تحليل البول",
+    ["urines", "urine", "ecbu", "analyse d urines", "تحليل البول"],
+    "البول يعكس عمل الكلى والمسالك البولية. يبحث هذا الفحص عن بروتين أو سكر أو دم أو علامات التهاب.",
+    "عند حرقة التبول، أو كثرة التبول، أو ألم الخاصرة، أو للمتابعة (السكري، الكلى، الحمل).",
+    "يُؤخذ عادةً من أول بول الصباح بعد تنظيف المنطقة جيداً، في وعاء معقم.",
+    ["وجود شيء غير معتاد في البول لا يعني دائماً مرضاً، وقد يكون بسبب تلوث العينة."],
+)
+_panel(
+    "tumor", "الواسمات الورمية",
+    ["marqueurs tumoraux", "tumor markers", "الواسمات"],
+    "مواد ترتفع أحياناً في بعض الأورام، لكنها قد ترتفع أيضاً في حالات حميدة، لذلك تُستخدم لـ «المتابعة» أكثر منها لـ «التشخيص».",
+    "لمتابعة مريض معروف، أو ضمن فحوص يقرّها الطبيب عند اشتباه معيّن.",
+    "لا يلزم الصيام عادةً.",
+    ["ارتفاع واسم واحد لا يكفي للحكم، والطبيب يقرؤه مع الفحوص والتصوير."],
+)
+_panel(
+    "heart", "القلب والعضلات",
+    ["bilan cardiaque", "cardiaque", "troponine"],
+    "تقيس هذه الفحوص مواد تتسرّب إلى الدم عند إجهاد عضلة القلب أو العضلات الأخرى.",
+    "عند ألم الصدر أو ضيق النفس، أو الاشتباه بجلطة قلبية، أو لمتابعة قصور القلب.",
+    "اتبع تعليمات الطبيب أو المخبر.",
+    ["بعض هذه الفحوص تتطلب تقييماً عاجلاً عند ارتفاعها مع الأعراض."],
+)
+_panel(
+    "pancreas", "البنكرياس",
+    ["bilan pancreatique", "pancreas"],
+    "البنكرياس يفرز إنزيمات الهضم وهرمونات السكر. يقيس هذا الفحص إنزيماته في الدم.",
+    "عند ألم أعلى البطن مع غثيان أو قيء.",
+    "قد يُطلب الصيام.",
+    ["ارتفاع الإنزيمات مع ألم البطن يستدعي تقييماً طبياً سريعاً."],
+)
+_PANEL_INDEX.sort(key=lambda t: -t[0])
+
+_GENERIC_HOW_TO_READ = [
+    "«المعتاد» (المرجع) هو المجال الذي تقع فيه قيم أغلب الأصحاء. يختلف قليلاً بين المخابر وحسب العمر والجنس.",
+    "الخروج عن المعتاد لا يعني بالضرورة مرضاً؛ فقد يكون عابراً أو بسبب ظروف أخذ العينة.",
+    "الأهم هو الصورة الكاملة: الأعراض مع مجموع النتائج ورأي الطبيب.",
+]
+
+_DEG_HIGH = {"mild": "أعلى قليلاً من المعتاد", "moderate": "أعلى من المعتاد", "marked": "أعلى بكثير من المعتاد"}
+_DEG_LOW = {"mild": "أقل قليلاً من المعتاد", "moderate": "أقل من المعتاد", "marked": "أقل بكثير من المعتاد"}
+_DEG_SENT = {"mild": "الفرق عن المعتاد بسيط.", "moderate": "الفرق عن المعتاد واضح.", "marked": "الفرق عن المعتاد كبير."}
+
+
+def _degree_of(dev: float | None) -> str | None:
+    if dev is None:
+        return None
+    return "mild" if dev < 0.15 else "moderate" if dev < 0.5 else "marked"
+
+
+def _next_step(kind: str, degree: str | None, urgent: bool) -> str:
+    if kind == KIND_NORMAL:
+        return ""
+    if kind == KIND_ATTENTION:
+        return "اعرض النتيجة على الطبيب ليؤكدها ويحدد الخطوة التالية."
+    if kind == KIND_NEUTRAL:
+        return "اعرض هذه القيمة على الطبيب ليفسّرها."
+    if urgent or degree == "marked":
+        return "لا تؤجّل عرض هذه النتيجة على الطبيب."
+    if degree == "moderate":
+        return "يُستحسن أن يراها الطبيب خلال الأيام القادمة."
+    return "اذكرها للطبيب في زيارتك القادمة؛ وغالباً يُعاد الفحص بعد فترة للتأكد."
+
+
+def _scale(num: float, low: float | None, high: float | None) -> dict | None:
+    """مقياس الشريط: أين المجال الطبيعي وأين تقع قراءتك (كنسب 0–100)."""
+    if low is not None and high is not None and high > low:
+        span = high - low
+        smin = max(0.0, low - span)
+        smax = high + span
+        if num < smin:
+            smin = max(0.0, num - 0.15 * span)
+        smax = max(smax, num + 0.15 * span)
+    elif high is not None and high > 0:
+        smin, smax = 0.0, max(high * 1.6, num * 1.15)
+    elif low is not None and low > 0:
+        smin, smax = 0.0, max(low * 1.8, num * 1.15)
+    else:
+        return None
+
+    width = smax - smin
+    if width <= 0:
+        return None
+
+    def pos(x: float) -> float:
+        return round(max(0.0, min((x - smin) / width * 100, 100.0)), 1)
+
+    return {
+        "min": round(smin, 4),
+        "max": round(smax, 4),
+        "low_pct": pos(low) if low is not None else 0.0,
+        "high_pct": pos(high) if high is not None else 100.0,
+        "value_pct": pos(num),
+    }
+
+
+def _short_name(display_name: str) -> str:
+    """اسم قصير للقراءة السريعة: الاختصار اللاتيني إن كان معروفاً (TSH, HDL) وإلا الاسم العربي."""
+    m = re.search(r"\(([^)]+)\)", display_name)
+    arabic = re.sub(r"\s*\([^)]*\)", "", display_name).strip() or display_name
+    if m:
+        latin = m.group(1).split("/")[0].strip()
+        if latin.isascii() and latin == latin.upper() and len(latin) <= 8:
+            return latin
+    return arabic
+
+
 def _build_card(el: dict) -> tuple[dict, dict | None]:
     guide = _match_guide(el["name"])
+    key = guide.get("key")
     thousands = bool(guide.get("thousands"))
     reading = f"{el['value']} {el['unit']}".strip()
     norm_text = el.get("norm") or ""
@@ -1525,9 +1856,11 @@ def _build_card(el: dict) -> tuple[dict, dict | None]:
 
     kind = KIND_NEUTRAL
     label = "للمراجعة مع الطبيب"
-    note = guide["simple_role"]
+    note = "اعرض هذه القيمة على الطبيب ليفسّرها وفق حالتك."
     pct: float | None = None
     bar: dict | None = None
+    degree: str | None = None
+    deviation: float | None = None
     extra_notes: list[str] = []
 
     qual = _qualitative_kind(el["value"]) if num is None else None
@@ -1538,47 +1871,46 @@ def _build_card(el: dict) -> tuple[dict, dict | None]:
         if rng.get("note"):
             extra_notes.append(rng["note"])
 
-        if high and high > 0:
-            pct = round(num / high * 100, 1)
-            ref_side = "upper"
-        elif low and low > 0:
-            pct = round(num / low * 100, 1)
-            ref_side = "lower"
-        else:
-            ref_side = ""
+        if kind == KIND_HIGH and high and high > 0:
+            deviation = (num - high) / high
+        elif kind == KIND_LOW and low and low > 0:
+            deviation = (low - num) / low
+        degree = _degree_of(deviation)
 
         if kind == KIND_HIGH:
-            label = f"أعلى من الحد المرجعي ({pct}%)" if pct is not None and ref_side == "upper" else "أعلى من الحد المرجعي"
+            label = _DEG_HIGH[degree or "moderate"]
             note = guide["high_hint"]
-            if high and num >= 2 * high:
-                extra_notes.append("القيمة بعيدة جداً عن الحد المرجعي؛ لا تؤجّل عرض النتيجة على الطبيب.")
         elif kind == KIND_LOW:
-            label = "أقل من الحد المرجعي"
+            label = _DEG_LOW[degree or "moderate"]
             note = guide["low_hint"]
-            if low and num <= 0.5 * low:
-                extra_notes.append("القيمة بعيدة جداً عن الحد المرجعي؛ لا تؤجّل عرض النتيجة على الطبيب.")
         elif kind == KIND_NORMAL:
-            label = f"ضمن الحد المرجعي ({pct}%)" if pct is not None and ref_side == "upper" else "ضمن الحد المرجعي"
-            note = "القيمة ضمن المجال المرجعي المذكور في التقرير، وهذا يُطمئن عادةً. التفسير النهائي للطبيب. " + guide[
-                "simple_role"
-            ]
+            label = "ضمن المعتاد"
+            note = _NORMAL_HINTS.get(key, "نتيجتك لهذا الفحص ضمن المعتاد، وهذا مطمئن.")
         else:
             label = "للمراجعة مع الطبيب (قيمة تقريبية)"
             note = "ذُكرت القيمة كحدّ (أقل/أكثر من) فلا يمكن مقارنتها بدقة؛ اعرضها على الطبيب."
 
-        if pct is not None and ref_side:
-            position = None
-            if low is not None and high is not None and high > low:
-                position = round((num - low) / (high - low) * 100, 1)
+        if degree:
+            note = f"{note} {_DEG_SENT[degree]}"
+
+        if high and high > 0:
+            pct = round(num / high * 100, 1)
+        elif low and low > 0:
+            pct = round(num / low * 100, 1)
+
+        sc = _scale(num, low, high)
+        if sc:
             bar = {
-                "label": f"{guide['ar_name']} ({reading})",
+                "key": key,
+                "label": guide["ar_name"],
+                "reading": reading,
+                "norm": norm_text,
+                "norm_info": f"المعتاد: {norm_text or high or low}",
                 "pct": pct,
-                "bar_pct": max(0.0, min(pct, 200.0)),
-                "range_position": position,
-                "marker_pct": None if position is None else max(0.0, min(position, 100.0)),
-                "norm_info": f"الحد المرجعي: {norm_text or high or low}",
-                "ref_side": ref_side,
+                "bar_pct": max(0.0, min(pct or 0.0, 200.0)),
                 "kind": kind,
+                "status_label": label,
+                "scale": sc,
                 "category": guide["category"],
             }
     elif qual or (guide.get("qualitative") and num is None and el["value"]):
@@ -1590,13 +1922,12 @@ def _build_card(el: dict) -> tuple[dict, dict | None]:
             kind = guide.get("positive_kind", KIND_ATTENTION)
             label = "إيجابي / موجود" + (" (يُقرأ مع السياق)" if kind == KIND_NEUTRAL else " — يستحق الانتباه")
             note = guide["positive_hint"] or "النتيجة إيجابية؛ اعرضها على الطبيب ليفسّرها ويحدد الخطوة التالية."
-        else:
-            note = "اعرض هذه النتيجة على الطبيب ليفسّرها وفق حالتك."
     elif el.get("flag") and _flag_kind(el["flag"]):
         kind = _flag_kind(el["flag"]) or KIND_NEUTRAL
-        label = {"high": "أعلى من المرجع (حسب علامة المختبر)", "low": "أقل من المرجع (حسب علامة المختبر)",
-                 "normal": "ضمن المرجع (حسب علامة المختبر)"}[kind]
-        note = {"high": guide["high_hint"], "low": guide["low_hint"], "normal": guide["simple_role"]}[kind]
+        label = {"high": "أعلى من المعتاد (حسب علامة المخبر)", "low": "أقل من المعتاد (حسب علامة المخبر)",
+                 "normal": "ضمن المعتاد (حسب علامة المخبر)"}[kind]
+        note = {"high": guide["high_hint"], "low": guide["low_hint"],
+                "normal": _NORMAL_HINTS.get(key, "نتيجتك لهذا الفحص ضمن المعتاد.")}[kind]
     elif num is not None:
         label = "للمراجعة مع الطبيب (لا يوجد حد مرجعي واضح)"
 
@@ -1607,13 +1938,12 @@ def _build_card(el: dict) -> tuple[dict, dict | None]:
     for a in el.get("alternates") or []:
         txt = f"{a['value']} {a['unit']}".strip()
         if a.get("norm"):
-            txt += f" (المرجع: {a['norm']})"
+            txt += f" (المعتاد: {a['norm']})"
         alt_texts.append(txt)
-    if alt_texts:
-        note = f"{note} القراءة نفسها بوحدة أخرى: " + " ؛ ".join(alt_texts) + "."
 
+    urgent = kind in (KIND_HIGH, KIND_LOW) and key in _PROMPT_KEYS
     card = {
-        "key": guide.get("key"),
+        "key": key,
         "category": guide["category"],
         "display_name": guide["ar_name"],
         "raw_name": el["name"],
@@ -1622,16 +1952,22 @@ def _build_card(el: dict) -> tuple[dict, dict | None]:
         "ref_low": rng["low"] if rng else None,
         "ref_high": rng["high"] if rng else None,
         "pct": pct,
+        "degree": degree,
+        "deviation_pct": None if deviation is None else round(deviation * 100, 1),
         "status_label": label,
         "status_kind": kind,
         "role": guide["simple_role"],
+        "analogy": _ANALOGIES.get(key, ""),
         "note": note,
+        "meaning": note,
+        "next_step": _next_step(kind, degree, urgent),
+        "urgent": urgent,
         "alternates": alt_texts,
     }
     return card, bar
 
 
-# أنماط تجمع أكثر من عنصر (تلميحات حذرة وليست تشخيصاً)
+# أنماط تجمع أكثر من عنصر (تلميحات حذرة بلغة مبسّطة، وليست تشخيصاً)
 def _detect_patterns(kinds: dict[str, str]) -> list[str]:
     k = kinds.get
     out: list[str] = []
@@ -1642,11 +1978,19 @@ def _detect_patterns(kinds: dict[str, str]) -> list[str]:
     if k("hemoglobine") == KIND_LOW and k("ferritine") == KIND_LOW:
         out.append("انخفاض الهيموغلوبين مع انخفاض الفيريتين يوافق نقص مخزون الحديد؛ يصف الطبيب العلاج المناسب ومدته.")
     if k("tsh") == KIND_HIGH and k("t4") == KIND_LOW:
-        out.append("ارتفاع TSH مع انخفاض FT4 نمطٌ يوافق بطء نشاط الغدة الدرقية؛ يقرر الطبيب العلاج.")
+        out.append("ارتفاع TSH مع انخفاض FT4: الدماغ يضغط على «الدواسة» لكن الغدة لا تنتج ما يكفي. هذا نمط يوافق بطء نشاط الغدة الدرقية، ويقرر الطبيب العلاج.")
     if k("tsh") == KIND_LOW and k("t4") == KIND_HIGH:
-        out.append("انخفاض TSH مع ارتفاع FT4 نمطٌ يوافق زيادة نشاط الغدة الدرقية؛ يحتاج تقييم الطبيب.")
+        out.append("انخفاض TSH مع ارتفاع FT4: الغدة تنتج هرموناً كثيراً فيخفّض الدماغ إشارته. نمطٌ يوافق زيادة نشاط الغدة ويحتاج تقييم الطبيب.")
     if k("tsh") == KIND_HIGH and k("t4") == KIND_NORMAL:
-        out.append("ارتفاع TSH مع FT4 طبيعي يُوصف أحياناً بالقصور الدرقي تحت السريري؛ يقرر الطبيب المتابعة أو إعادة الفحص.")
+        out.append(
+            "TSH مرتفع مع FT4 طبيعي: الدماغ يرسل إشارة أقوى قليلاً بينما الغدة ما زالت تنتج هرمونها بشكل طبيعي. "
+            "يُسمّى هذا أحياناً «قصوراً درقياً تحت سريري»، وقد يكون مؤقتاً. لذلك يُعاد الفحص عادةً بعد بضعة أسابيع "
+            "قبل أي قرار، والطبيب هو من يقرر ذلك."
+        )
+    if k("tsh") == KIND_HIGH and k("tpo") == KIND_NORMAL:
+        out.append("ولأن الأجسام المضادة للغدة (ANTI TPO) سلبية، فالسبب المناعي أقل احتمالاً، وهذا يميل إلى الطمأنة.")
+    if k("tsh") == KIND_HIGH and k("tpo") == KIND_HIGH:
+        out.append("ارتفاع TSH مع ارتفاع الأجسام المضادة للغدة قد يوافق التهاب الغدة المناعي (مثل هاشيموتو)؛ يؤكده الطبيب ويتابعه.")
     if any(k(x) == KIND_HIGH for x in ("ldl", "cholesterol_total", "triglycerides")):
         out.append("ارتفاع بعض الدهون يستحق مراجعة الطبيب لتقدير خطر القلب والشرايين، وغالباً يبدأ بتعديل الغذاء والنشاط.")
     if k("alt") == KIND_HIGH and k("ast") == KIND_HIGH:
@@ -1660,12 +2004,124 @@ def _detect_patterns(kinds: dict[str, str]) -> list[str]:
     return out
 
 
-def _count_phrase(n: int, singular: str, plural: str) -> str:
-    return f"{n} {singular if n == 1 else plural}"
+def _detect_panel(title: str, cards: list[dict]) -> str | None:
+    norm = _norm_name(title)
+    if norm:
+        for _len, key, rx in _PANEL_INDEX:
+            if rx.search(norm):
+                return key
+    counts: dict[str, int] = {}
+    for c in cards:
+        pk = _CATEGORY_TO_PANEL.get(c.get("category"))
+        if pk:
+            counts[pk] = counts.get(pk, 0) + 1
+    return max(counts, key=counts.get) if counts else None
+
+
+def _build_intro(panel_key: str | None, cards: list[dict]) -> dict:
+    panel = _PANELS.get(panel_key or "")
+    tests = [{"name": c["display_name"], "role": c["role"]} for c in cards if c.get("key")]
+    if panel:
+        return {
+            "panel": panel_key,
+            "panel_name": panel["ar_name"],
+            "what_is": panel["what_is"],
+            "why_done": panel["why_done"],
+            "prep": panel["prep"],
+            "how_to_read": list(panel["how_to_read"]) + _GENERIC_HOW_TO_READ,
+            "tests": tests,
+        }
+    return {
+        "panel": None,
+        "panel_name": "تقرير تحليل مخبري",
+        "what_is": (
+            "تقرير من المخبر يعرض نتائج عدة فحوص أُجريت على عينتك (دم أو بول أو غيرهما). لكل فحص «قراءتك» و«المعتاد»، "
+            "ونقارن بينهما لنرى هل القيمة ضمن المجال المعتاد."
+        ),
+        "why_done": "",
+        "prep": "",
+        "how_to_read": list(_GENERIC_HOW_TO_READ),
+        "tests": tests,
+    }
+
+
+_REASSURANCE = {
+    "calm": ("نتيجتك مطمئنة",
+             "جاءت نتائج هذا التحليل ضمن المعتاد، وهذا خبر جيد. يبقى الطبيب هو من يقرأ النتيجة مع حالتك وأعراضك."),
+    "info": ("نحتاج رأي الطبيب",
+             "بعض القيم لا تحمل حدوداً مرجعية واضحة، فلا يمكن الحكم عليها بدقة هنا. اعرضها على الطبيب."),
+    "mild": ("فرق بسيط عن المعتاد — لا داعي للقلق الزائد",
+             "يوجد فرق بسيط عن المعتاد. الفروقات البسيطة شائعة وقد تكون مؤقتة (بعد مرض أو بسبب ظروف أخذ العينة). "
+             "اعرض النتيجة على الطبيب في موعد عادي، وغالباً يطلب إعادة الفحص بعد فترة للتأكد."),
+    "follow": ("نتيجة تستحق أن يراها الطبيب قريباً",
+               "يوجد فرق واضح عن المعتاد في بعض الفحوص. هذا لا يعني بالضرورة مرضاً، لكنه يستحق أن يراه الطبيب خلال "
+               "الأيام القادمة ليحدد السبب وهل يلزم فحص إضافي أو علاج."),
+    "soon": ("لا تؤجّل عرض النتيجة على الطبيب",
+             "بعض القيم بعيدة عن المعتاد أو من النوع الذي يُنصح بعدم تأجيله. اعرض النتيجة على الطبيب في أقرب وقت. "
+             "وإن ظهرت أعراض شديدة (ألم في الصدر، ضيق نفس، إغماء، نزيف) فتوجّه إلى الطوارئ."),
+}
+
+
+def _reassurance(cards: list[dict], age: Any) -> dict:
+    abnormal = [c for c in cards if c["status_kind"] in (KIND_HIGH, KIND_LOW, KIND_ATTENTION)]
+    neutral = [c for c in cards if c["status_kind"] == KIND_NEUTRAL]
+    if not abnormal:
+        level = "info" if neutral else "calm"
+    elif any(c.get("urgent") for c in abnormal) or any(c.get("degree") == "marked" for c in abnormal):
+        level = "soon"
+    elif any(c["status_kind"] == KIND_ATTENTION for c in abnormal):
+        level = "follow"
+    elif all(c.get("degree") == "mild" for c in abnormal):
+        level = "mild"
+    else:
+        level = "follow"
+    title, text = _REASSURANCE[level]
+    if isinstance(age, int) and 0 <= age < 18 and level != "info":
+        text += " وبما أنها نتيجة طفل، فالمراجع تتغير مع العمر؛ والأفضل أن يفسّرها طبيب الأطفال."
+    return {"level": level, "title": title, "text": text}
+
+
+def _build_summary(cards: list[dict]) -> dict:
+    total = len(cards)
+    normal = [c for c in cards if c["status_kind"] == KIND_NORMAL]
+    abnormal = [c for c in cards if c["status_kind"] in (KIND_HIGH, KIND_LOW, KIND_ATTENTION)]
+    neutral = [c for c in cards if c["status_kind"] == KIND_NEUTRAL]
+    order = {"marked": 0, "moderate": 1, "mild": 2, None: 3}
+    abnormal.sort(key=lambda c: order.get(c.get("degree"), 3))
+
+    lines: list[str] = []
+    if normal:
+        names = "، ".join(_short_name(c["display_name"]) for c in normal)
+        if len(normal) == total:
+            lines.append(f"كل الفحوص ({total}) ضمن المعتاد: {names}.")
+        else:
+            lines.append(f"{len(normal)} من أصل {total} ضمن المعتاد: {names}.")
+    for c in abnormal:
+        lines.append(f"{_short_name(c['display_name'])}: {c['status_label']}.")
+    if neutral:
+        lines.append("تحتاج تفسير الطبيب: " + "، ".join(_short_name(c["display_name"]) for c in neutral) + ".")
+
+    return {
+        "total": total,
+        "normal_names": [_short_name(c["display_name"]) for c in normal],
+        "abnormal": [
+            {
+                "name": _short_name(c["display_name"]),
+                "label": c["status_label"],
+                "reading": c["reading"],
+                "norm": c["norm"],
+                "kind": c["status_kind"],
+                "degree": c.get("degree"),
+            }
+            for c in abnormal
+        ],
+        "neutral_names": [_short_name(c["display_name"]) for c in neutral],
+        "lines": lines,
+    }
 
 
 def build_lab_explanation(item: dict, *, max_questions: int = 5) -> dict:
-    """توليد شرح مبسّط وبيانات رسم بياني وأسئلة للطبيب لأي نتيجة تحليل مهما كانت عناصرها."""
+    """توليد شرح مبسّط (نوع التحليل، ملخص، طمأنة، رسوم، بطاقات، أسئلة) لأي نتيجة تحليل."""
     title = _s(item.get("title")) or "نتيجة تحليل"
     raw_val = _s(item.get("value"))
 
@@ -1684,50 +2140,47 @@ def build_lab_explanation(item: dict, *, max_questions: int = 5) -> dict:
     if url_only:
         cards.append(
             {
-                "key": None,
-                "category": OTHER,
-                "display_name": "ملف نتيجة التحليل (PDF)",
-                "raw_name": title,
-                "reading": "لم يُقرأ بعد",
-                "norm": "—",
-                "ref_low": None,
-                "ref_high": None,
-                "pct": None,
+                "key": None, "category": OTHER, "display_name": "ملف نتيجة التحليل (PDF)", "raw_name": title,
+                "reading": "لم يُقرأ بعد", "norm": "—", "ref_low": None, "ref_high": None, "pct": None,
+                "degree": None, "deviation_pct": None,
                 "status_label": "تعذّرت قراءة الملف" if report_error else "يلزم تحميل الملف",
                 "status_kind": KIND_NEUTRAL,
                 "role": "الرمز الذي مسحته يشير إلى ملف نتيجة على موقع المخبر، ويقرؤه التطبيق ليشرح عناصره.",
+                "analogy": "",
                 "note": (
                     "تعذّر تحميل الملف أو قراءته (تأكد من الاتصال بالإنترنت وأن الرابط ما زال صالحاً، ثم أعد المحاولة)."
                     if report_error
                     else "اتصل بالإنترنت ثم أعد فتح الشرح ليقرأ التطبيق ملف النتيجة."
                 ),
-                "alternates": [],
+                "next_step": "", "urgent": False, "alternates": [],
             }
         )
+        cards[-1]["meaning"] = cards[-1]["note"]
 
     if not cards:
         guide = _match_guide(title)
+        note = "تم حفظ بيانات التحليل؛ اعرضها على الطبيب المختص لقراءتها ضمن سياق حالتك."
         cards.append(
             {
-                "key": guide.get("key"),
-                "category": guide["category"],
-                "display_name": guide["ar_name"],
-                "raw_name": title,
-                "reading": raw_val or "نتيجة مسجلة",
-                "norm": "يُراجع حسب ورقة التحليل",
-                "ref_low": None,
-                "ref_high": None,
-                "pct": None,
-                "status_label": "بحاجة لتفسير الطبيب",
-                "status_kind": KIND_NEUTRAL,
-                "role": guide["simple_role"],
-                "note": "تم حفظ بيانات التحليل؛ اعرضها على الطبيب المختص لقراءتها ضمن سياق حالتك.",
+                "key": guide.get("key"), "category": guide["category"], "display_name": guide["ar_name"],
+                "raw_name": title, "reading": raw_val or "نتيجة مسجلة", "norm": "يُراجع حسب ورقة التحليل",
+                "ref_low": None, "ref_high": None, "pct": None, "degree": None, "deviation_pct": None,
+                "status_label": "بحاجة لتفسير الطبيب", "status_kind": KIND_NEUTRAL,
+                "role": guide["simple_role"], "analogy": _ANALOGIES.get(guide.get("key"), ""),
+                "note": note, "meaning": note, "next_step": "اعرض هذه القيمة على الطبيب ليفسّرها.",
+                "urgent": False, "alternates": [],
             }
         )
 
     counts = {k: sum(1 for c in cards if c["status_kind"] == k)
               for k in (KIND_HIGH, KIND_LOW, KIND_NORMAL, KIND_ATTENTION, KIND_NEUTRAL)}
     abnormal = counts[KIND_HIGH] + counts[KIND_LOW] + counts[KIND_ATTENTION]
+
+    age = item.get("age_years")
+    panel_key = None if url_only else _detect_panel(title, cards)
+    intro = _build_intro(panel_key, [] if url_only else cards)
+    summary = _build_summary(cards)
+    reassurance = _reassurance(cards, age)
 
     # أسئلة: الخارجة عن المرجع أولاً ثم البقية
     questions: list[str] = []
@@ -1745,42 +2198,26 @@ def build_lab_explanation(item: dict, *, max_questions: int = 5) -> dict:
             questions.append(q)
     questions = questions[: max(1, max_questions)]
 
-    n = len(cards)
-    if abnormal:
-        parts = []
-        if counts[KIND_HIGH]:
-            parts.append(_count_phrase(counts[KIND_HIGH], "قيمة أعلى", "قيم أعلى") + " من الحد المرجعي")
-        if counts[KIND_LOW]:
-            parts.append(_count_phrase(counts[KIND_LOW], "قيمة أقل", "قيم أقل") + " من الحد المرجعي")
-        if counts[KIND_ATTENTION]:
-            parts.append(_count_phrase(counts[KIND_ATTENTION], "نتيجة إيجابية", "نتائج إيجابية") + " تستحق المتابعة")
-        overview = (
-            f"يضم هذا التحليل ({title}) {n} عنصر/عناصر؛ تظهر " + " و".join(parts)
-            + f"، بينما {counts[KIND_NORMAL]} ضمن الحدود المذكورة"
-            + (f" و{counts[KIND_NEUTRAL]} للمراجعة مع الطبيب" if counts[KIND_NEUTRAL] else "")
-            + ". الطبيب المختص وحده يحدد المعنى الدقيق حسب العمر والأعراض."
+    if url_only:
+        overview = "لم تُقرأ عناصر هذا التحليل بعد، لأن الرمز يشير إلى ملف PDF على الإنترنت. " + (
+            "حاول مجدداً مع اتصال جيد." if report_error else "سيقرؤه التطبيق عند الاتصال بالإنترنت."
         )
     else:
-        overview = (
-            f"يضم هذا التحليل ({title}) {n} عنصر/عناصر. "
-            "القراءة المبسّطة أدناه تساعدك على فهم دور كل عنصر وتحضير أسئلتك للطبيب."
-        )
+        overview = f"{intro['panel_name']}: " + " ".join(summary["lines"])
 
     kinds: dict[str, str] = {}
     for c in cards:
         if c.get("key") and c["key"] not in kinds:
             kinds[c["key"]] = c["status_kind"]
 
-    age = item.get("age_years")
-    if isinstance(age, int) and 0 <= age < 18 and not url_only:
-        overview += " هذه نتيجة طفل؛ المراجع تتغير مع العمر، لذلك يُفضَّل تفسيرها عند طبيب الأطفال."
-    if url_only:
-        overview = "لم تُقرأ عناصر هذا التحليل بعد، لأن الرمز يشير إلى ملف PDF على الإنترنت. " + (
-            "حاول مجدداً مع اتصال جيد." if report_error else "سيقرؤه التطبيق عند الاتصال بالإنترنت."
-        )
-
     return {
         "title": title,
+        "title_ar": intro["panel_name"],
+        "date": _s(item.get("date")),
+        "age_years": age if isinstance(age, int) else None,
+        "intro": intro,
+        "summary": summary,
+        "reassurance": reassurance,
         "overview": overview,
         "needs_fetch": url_only,
         "report_error": report_error,
