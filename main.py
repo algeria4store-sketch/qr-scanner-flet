@@ -22,6 +22,7 @@ else:
     LAB_IMPORT_ERROR = ""
 
 
+APP_NAME = "BilanReader"
 SCANNER_URL = "https://algeria4store-sketch.github.io/qr-scanner-page/scanner.html"
 
 # ألوان حالات النتائج
@@ -377,7 +378,7 @@ def build_explanation_controls(explanation: dict, on_back, rtl: bool = True) -> 
 
 
 def main(page: ft.Page):
-    page.title = "ماسح كود QR"
+    page.title = APP_NAME
     page.rtl = True
     page.theme_mode = ft.ThemeMode.LIGHT
     page.bgcolor = "#F1F5F9"
@@ -732,7 +733,7 @@ def main(page: ft.Page):
 
     page.add(
         ft.AppBar(
-            title=ft.Text("ماسح كود QR", color="#FFFFFF", weight=ft.FontWeight.BOLD),
+            title=ft.Text(APP_NAME, color="#FFFFFF", weight=ft.FontWeight.BOLD),
             bgcolor="#0F4C81",
             center_title=True,
         ),
