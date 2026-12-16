@@ -1,4 +1,4 @@
-name: Build Android APK (arm64-v8a)
+name: Build Android APK (BilanReader)
 
 on:
   workflow_dispatch:
@@ -28,11 +28,18 @@ jobs:
           CI: "true"
           FLET_CLI_NO_RICH_OUTPUT: "true"
         run: |
-          yes | flet build apk --arch arm64-v8a --permissions camera
+          yes | flet build apk \
+            --arch arm64-v8a \
+            --permissions camera \
+            --product "BilanReader" \
+            --project "bilanreader" \
+            --org "com.alwifak" \
+            --description "Read and explain medical lab results from QR codes" \
+            --build-version "1.0.0" \
+            --build-number "${{ github.run_number }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qr-scanner-arm64-v8a
+          name: BilanReader-arm64-v8a
           path: build/apk/*.apk
-          
