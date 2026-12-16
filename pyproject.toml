@@ -1,0 +1,25 @@
+# إعدادات تطبيق BilanReader.
+# يقرأها الأمر `flet build` تلقائياً، وهي تغني عن معظم خيارات سطر الأوامر في ملف البناء.
+
+[project]
+name = "bilanreader"            # اسم المشروع (يصير جزءاً من معرّف الحزمة)
+version = "1.0.0"
+description = "BilanReader - read and explain medical lab results from QR codes"
+dependencies = [
+    "flet",
+    "flet-webview-all",         # عرض صفحة الماسح داخل التطبيق
+    "flet-permission-handler",  # طلب إذن الكاميرا
+    "pypdf",                    # قراءة ملف PDF الذي يشير إليه رمز QR
+]
+
+[tool.flet]
+product = "BilanReader"                          # الاسم الذي يظهر تحت الأيقونة على الهاتف
+org = "com.alwifak"                              # معرّف الحزمة = org + project => com.alwifak.bilanreader
+company = "Alwifak Laboratory"
+copyright = "Copyright (C) 2026 Alwifak Laboratory"
+permissions = ["camera"]                         # إذن الكاميرا لماسح QR (إذن الإنترنت مفعّل افتراضياً)
+icon_background = "#FFFFFF"                      # لون خلف الأيقونة (يطابق خلفية assets/icon.png)
+
+[tool.flet.android]
+target_arch = ["arm64-v8a"]
+adaptive_icon_background = "#FFFFFF"
